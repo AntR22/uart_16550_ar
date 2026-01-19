@@ -1,0 +1,44 @@
+import cocotb
+import os
+import logging
+from tb_uart_receiver import *
+from numpy import random
+from math import floor
+
+
+@cocotb.test(timeout_time=1, timeout_unit="ms", skip=False)
+async def test_simple_rx(dut):
+  """
+    Does a simple receive and check output is correctly formatted and data is correct with one stop bit and no parity.
+  """
+  log_level     = "debug"
+  # stop_at_error = True
+
+  log_level = os.getenv('TB_LOG_LEVEL', log_level)
+  log = logging.getLogger('cocotb.test')
+  log.setLevel(log_level.upper())
+  
+  clocks_per_16_baud = 4 # not correct but higher takes too long 
+  num_writes = 3
+
+  tb = tb_rx(dut, log, '00001010', '00000001')
+
+  rw_driver = rx_write_and_read_driver(dut, log)
+
+  await tb.start_clock()
+
+  await tb.reset()
+
+  tb.start_baud_16_in(clocks_per_16_baud)
+
+  write_task = cocotb.start_soon(rw_driver.write_num_value(num_writes, "correct"))
+  
+  read_task = cocotb.start_soon(rw_driver.read_values(num_writes))
+  
+  write_results = await write_task.join()
+  read_results = await read_task.join()
+  log.debug(f"Write values: {write_results}\nRead values: {read_results}")
+
+  tb.is_list_frame_data_correct(write_results, read_results)
+
+  tb.stop_baud_16_in()
